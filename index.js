@@ -8,72 +8,83 @@ const rl = readline.createInterface({
     output: process.stdout
 });
 
+// Termux ke liye specific path aur settings
 const client = new Client({
     authStrategy: new LocalAuth(),
     puppeteer: {
         handleSIGINT: false,
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
-        executablePath: '/usr/bin/chromium'
+        // Termux mein Chromium ka default path yehi hota hai
+        executablePath: '/data/data/com.termux/files/usr/bin/chromium',
+        args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox',
+            '--disable-dev-shm-usage',
+            '--disable-accelerated-2d-canvas',
+            '--no-first-run',
+            '--no-zygote',
+            '--single-process', // Termux ki RAM kam hoti hai isliye ye zaruri hai
+            '--disable-gpu'
+        ],
     }
 });
 
-console.log('--- WhatsApp Automation Tool ---');
+console.log('\n--- WhatsApp Termux Auto-Sender Tool ---');
 
-// WhatsApp Login / QR Code
+// 1. WhatsApp Login (QR Code)
 client.on('qr', (qr) => {
-    console.log('Scan the QR code below to login:');
+    console.log('\n[!] Scan this QR code to login:');
     qrcode.generate(qr, { small: true });
 });
 
 client.on('ready', () => {
-    console.log('\n[!] WhatsApp Successfully Linked!');
-    showConfigurationPage();
+    console.log('\n[✔] WhatsApp Link Ho Gaya Hai!');
+    startConfiguration();
 });
 
-async function showConfigurationPage() {
-    console.log('\n--- Configuration Page ---');
+async function startConfiguration() {
+    console.log('\n--- Tool Settings ---');
 
-    // 1. Target Number Input
-    rl.question('[1] Enter Target Number (e.g., 92300xxxxxxx): ', (number) => {
+    // Requirement 1: Target Number
+    rl.question('[?] Target Number (e.g., 923001234567): ', (number) => {
         const chatId = `${number}@c.us`;
 
-        // 2. Message Speed Input
-        rl.question('[2] Enter Message Speed (in milliseconds, e.g., 2000): ', (speed) => {
+        // Requirement 2: Message Speed
+        rl.question('[?] Message Speed (milliseconds, e.g., 3000): ', (speed) => {
             const delay = parseInt(speed);
 
-            // 3. Message File Input
-            rl.question('[3] Enter Message File Path (e.g., messages.txt): ', (filePath) => {
+            // Requirement 3: Message File
+            rl.question('[?] Message File Path (e.g., messages.txt): ', (filePath) => {
                 
                 if (!fs.existsSync(filePath)) {
-                    console.log("[!] Error: File nahi mili! Dobara koshish karen.");
-                    return showConfigurationPage();
+                    console.log("[!] Error: File nahi mili! Sahi path likhen.");
+                    return startConfiguration();
                 }
 
-                // 4. Prefix Message Input
-                rl.question('[4] Enter Prefix Message (Jo sab se pehle jaye): ', async (prefix) => {
+                // Requirement 4: Prefix Message
+                rl.question('[?] 1st Message (Prefix): ', async (prefix) => {
                     
-                    const fileData = fs.readFileSync(filePath, 'utf-8');
-                    const messages = fileData.split('\n').filter(m => m.trim() !== "");
-
-                    console.log('\n[*] Messages bhejne ka process shuru ho raha hai...');
-
-                    // Sab se pehle Prefix message bhejna
                     try {
+                        const fileData = fs.readFileSync(filePath, 'utf-8');
+                        const messages = fileData.split('\n').filter(m => m.trim() !== "");
+
+                        console.log('\n[*] Sending started... Phone ko off na hone den.');
+
+                        // Sab se pehle Prefix message jayega
                         await client.sendMessage(chatId, prefix);
                         console.log(`[+] Prefix Sent: ${prefix}`);
 
-                        // Phir file ke messages bhejna
+                        // Baaqi file messages loop mein jayenge
                         for (let i = 0; i < messages.length; i++) {
-                            // Speed/Delay control
-                            await new Promise(resolve => setTimeout(resolve, delay));
-                            
+                            await new Promise(res => setTimeout(res, delay));
                             await client.sendMessage(chatId, messages[i]);
                             console.log(`[+] Sent (${i + 1}/${messages.length}): ${messages[i]}`);
                         }
 
                         console.log('\n[✔] Tamam messages bhej diye gaye hain!');
+                        process.exit(0);
+
                     } catch (err) {
-                        console.log("[!] Error: Message bhejte waqt masla aya: ", err);
+                        console.log("[!] Kuch masla aya: ", err.message);
                     }
                 });
             });
@@ -82,4 +93,3 @@ async function showConfigurationPage() {
 }
 
 client.initialize();
-                      
